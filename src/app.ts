@@ -1,11 +1,13 @@
 // @ts-nocheck
 /// <reference types="three" />
 /** Primed3D app — built from TypeScript; inline HTML handlers use `window` (see end of file). */
+/** $ — shorthand for `document.getElementById`. */
 const $ = (id: string): HTMLElement | null => document.getElementById(id);
 // ── Theme ────────────────────────────────────────────────
 const DARK_BG=0x0f1117,LIGHT_BG=0xe8eaf0;
 const YY_DARK='<path d="M12 2a10 10 0 1 0 0 20A10 10 0 0 0 12 2zm0 18a8 8 0 0 1 0-16v4a4 4 0 0 0 0 8v4z"/><circle cx="12" cy="8" r="1.5" opacity=".4"/><circle cx="12" cy="16" r="1.5"/>';
 const YY_LIGHT='<path d="M12 2a10 10 0 1 1 0 20A10 10 0 0 1 12 2zm0 18a8 8 0 0 0 0-16v4a4 4 0 0 1 0 8v4z"/><circle cx="12" cy="8" r="1.5"/><circle cx="12" cy="16" r="1.5" opacity=".4"/>';
+/** toggleTheme — Primed3D. */
 function toggleTheme(){
   const light=document.body.classList.toggle('light');
   localStorage.setItem('primed3d_theme',light?'light':'dark');
@@ -27,6 +29,7 @@ let fillHoverFaces=new Set(); // faces currently highlighted by fill-angle previ
 
 // BFS from startFi collecting all faces within the current angle limit.
 // Used by: fill-angle hover preview, fillF, gradSelFill, photoSelFill.
+/** computeAngleFill — Primed3D. */
 function computeAngleFill(startFi){
   const ma=+$('fa').value*Math.PI/180;
   const snx=S.fn2[startFi*3],sny=S.fn2[startFi*3+1],snz=S.fn2[startFi*3+2];
@@ -47,6 +50,7 @@ function computeAngleFill(startFi){
 
 // Clear the fill-angle hover highlight, restoring each face to its actual colour
 // (or to the selection highlight if it belongs to an active grad/photo selection).
+/** clearFillHover — Primed3D. */
 function clearFillHover(){
   if(fillHoverFaces.size===0)return;
   for(const fi of fillHoverFaces){
@@ -82,14 +86,18 @@ sc.add(gridH);
 const rc=new THREE.Raycaster(),mo=new THREE.Vector2();
 // Spherical orbit with Z-up: ph=angle from Z+, th=azimuth around Z
 const O={rot:false,pan:false,lx:0,ly:0,th:Math.PI/4,ph:Math.PI/3,d:100,t:new THREE.Vector3()};
+/** uCam — Primed3D. */
 function uCam(){const{th,ph,d,t}=O;
   cam.position.set(t.x+d*Math.sin(ph)*Math.cos(th),t.y+d*Math.sin(ph)*Math.sin(th),t.z+d*Math.cos(ph));
   cam.up.set(0,0,1);cam.lookAt(t);}
 uCam();
 // Z-up views: front=+Y, back=-Y, left=-X, right=+X, top=+Z, bottom=-Z
 const VIEWS={front:{th:Math.PI/2,ph:Math.PI/2},back:{th:-Math.PI/2,ph:Math.PI/2},left:{th:Math.PI,ph:Math.PI/2},right:{th:0,ph:Math.PI/2},top:{th:0,ph:0.001},bottom:{th:0,ph:Math.PI-0.001}};
+/** setView — Primed3D. */
 function setView(n){const v=VIEWS[n];if(v){O.th=v.th;O.ph=v.ph;uCam();}}
+/** togViewNav — Primed3D. */
 function togViewNav(){$('vnav').classList.toggle('vis');$('vnb').classList.toggle('a');}
+/** resetCamera — Primed3D. */
 function resetCamera(){if(S.mesh){const b=new THREE.Box3().setFromObject(S.mesh),c=b.getCenter(new THREE.Vector3()),sz=b.getSize(new THREE.Vector3()),m=Math.max(sz.x,sz.y,sz.z);O.t.copy(c);O.d=m*2;O.th=Math.PI/4;O.ph=Math.PI/3;S.msz=m;}uCam();}
 const vp=$('vp'),bcu=$('bc');
 // Track whether mouse is over toolbar or download overlay so we can hide the brush cursor
@@ -163,25 +171,31 @@ window.addEventListener('mouseup',()=>{
 });
 vp.addEventListener('wheel',e=>{e.preventDefault();O.d*=(1+e.deltaY*.0008);O.d=Math.max(.1,Math.min(50000,O.d));uCam();},{passive:false});
 vp.addEventListener('contextmenu',e=>e.preventDefault());
+/** onRz — Primed3D. */
 function onRz(){const r=vp.getBoundingClientRect();R.setSize(r.width,r.height);cam.aspect=r.width/r.height;cam.updateProjectionMatrix();}
 window.addEventListener('resize',onRz);
 (function anim(){requestAnimationFrame(anim);R.render(sc,cam);})();setTimeout(onRz,50);
 if(!localStorage.getItem('primed3d_visited')){localStorage.setItem('primed3d_visited','1');const hm=$('helpModal');hm.classList.add('vis','first-visit');}
 
+/** parseSTL — Primed3D. */
 function parseSTL(buf){const h=String.fromCharCode.apply(null,new Uint8Array(buf,0,Math.min(80,buf.byteLength)));if(h.trimStart().startsWith('solid')){const t=new TextDecoder().decode(buf);if(t.includes('facet')){const r=pA(t);if(r.n>0)return r;}}return pB(buf);}
+/** pB — Primed3D. */
 function pB(buf){const dv=new DataView(buf),n=dv.getUint32(80,true),p=new Float32Array(n*9);let colors=null,hasColor=false;
   for(let i=0;i<n;i++){const o=84+i*50;for(let v=0;v<3;v++){p[i*9+v*3]=dv.getFloat32(o+12+v*12,true);p[i*9+v*3+1]=dv.getFloat32(o+12+v*12+4,true);p[i*9+v*3+2]=dv.getFloat32(o+12+v*12+8,true);}
     const attr=dv.getUint16(o+48,true);if(attr&0x8000){if(!colors){colors=new Float32Array(n*3);}
       colors[i*3]=((attr>>10)&0x1f)/31;colors[i*3+1]=((attr>>5)&0x1f)/31;colors[i*3+2]=(attr&0x1f)/31;hasColor=true;}}
   return{p,n,colors:hasColor?colors:null};}
+/** pA — Primed3D. */
 function pA(txt){const re=/facet\s+normal\s+([\d.e+-]+)\s+([\d.e+-]+)\s+([\d.e+-]+)\s+outer\s+loop\s+vertex\s+([\d.e+-]+)\s+([\d.e+-]+)\s+([\d.e+-]+)\s+vertex\s+([\d.e+-]+)\s+([\d.e+-]+)\s+([\d.e+-]+)\s+vertex\s+([\d.e+-]+)\s+([\d.e+-]+)\s+([\d.e+-]+)\s+endloop\s+endfacet/gi;const a=[];let m;while((m=re.exec(txt)))for(let v=0;v<3;v++)a.push(+m[4+v*3],+m[5+v*3],+m[6+v*3]);return{p:new Float32Array(a),n:a.length/9,colors:null};}
 
+/** loadSTL — Primed3D. */
 function loadSTL(buf,name){
   const d=parseSTL(buf);
   loadModelData(d.p,d.n,name.replace(/\.stl$/i,''),d.colors,null,null);
 }
 
 // === ZIP Reader (supports STORE and DEFLATE via DecompressionStream) ===
+/** readZip — Primed3D. */
 async function readZip(buf){
   const u8=new Uint8Array(buf),dv=new DataView(buf),files={};
   let eocd=u8.length-22;
@@ -212,6 +226,7 @@ async function readZip(buf){
 }
 
 // === 3MF Importer ===
+/** load3MF — Primed3D. */
 async function load3MF(buf,name){
   try{
   const files=await readZip(buf);
@@ -351,12 +366,14 @@ async function load3MF(buf,name){
   console.log('Build items:',buildItems.length,buildItems.map(b=>b.objectid+(b.transform?' +T':'')));
 
   // Transform helper
+  /** parseMat — read 3MF 4×3 transform row-major into a 12-number array. */
   function parseMat(str){
     if(!str)return null;
     const n=str.trim().split(/\s+/).map(Number);
     if(n.length<12)return null;
     return n;
   }
+  /** applyMat — apply a 3MF 3×4 matrix to a 3D point. */
   function applyMat(mat,x,y,z){
     if(!mat)return[x,y,z];
     return[mat[0]*x+mat[3]*y+mat[6]*z+mat[9],
@@ -367,6 +384,7 @@ async function load3MF(buf,name){
   // Flatten: recursively resolve objects and components into triangles
   // First, count total triangles to pre-allocate
   let totalTris=0;
+  /** countTris — recursively count triangles for pre-allocation. */
   function countTris(objId,visited){
     if(visited.has(objId))return;visited.add(objId);
     const obj=objMap.get(objId);if(!obj)return;
@@ -387,12 +405,14 @@ async function load3MF(buf,name){
   // States 4-6: seed fill versions of extruders 1-3 (same filaments 0-2)
   // States 7+: each block of 4 = one filament (1 regular + 3 seed)
   //   state 7-10 → filament 3, state 11-14 → filament 4, state 15-18 → filament 5, etc.
+  /** stateToFilament — map Bambu paint_color state to filament index. */
   function stateToFilament(state){
     if(state<=0)return-1;
     if(state<=6)return(state-1)%3;
     return 3+Math.floor((state-7)/4);
   }
 
+  /** addObject — flatten 3MF object tree into `posArr` / `fcArr` with transforms. */
   function addObject(objId,parentMat,visited,partRanges){
     if(visited.has(objId))return;visited.add(objId);
     const obj=objMap.get(objId);if(!obj)return;
@@ -496,6 +516,7 @@ async function load3MF(buf,name){
   await loadModelData(finalPos,nf,name.replace(/\.3mf$/i,''),hasColors&&cc>0?finalFC:null,null,null);
   }catch(e){alert('Error loading 3MF: '+e.message);console.error(e);}
 }
+/** loadModelData — Primed3D. */
 async function loadModelData(posArr,nf,name,faceColors,_uvs,_texCanvas){
   S.fn=name;if(S.mesh){sc.remove(S.mesh);if(S.wfm)sc.remove(S.wfm);}
   S.tex=null;S.uvs=null;S.texCtx=null;S.texW=0;S.texH=0;S.uvScale=1;
@@ -581,6 +602,7 @@ async function loadModelData(posArr,nf,name,faceColors,_uvs,_texCanvas){
   $('photoControls').style.display='none';$('photoUploadLabel').textContent='Click to load a JPG or PNG';$('photoFileIn').value='';
   S.us=[];S.rs=[];pend.clear();updUB();initPk();hideLoading();
 }
+/** buildAdj — Primed3D. */
 function buildAdj(pos,nf){
   // pr=1e3: rounds to 3 decimal places (0.001mm tolerance).
   // 1e4 (0.0001mm) was too tight — some STL exporters produce cube-face internal-diagonal
@@ -591,17 +613,24 @@ $('fi').addEventListener('change',e=>{const f=e.target.files[0];if(f){const r=ne
 document.addEventListener('dragover',e=>{e.preventDefault();$('do').style.display='flex';});
 document.addEventListener('dragleave',e=>{if(!e.relatedTarget)$('do').style.display='none';});
 document.addEventListener('drop',e=>{e.preventDefault();$('do').style.display='none';const f=e.dataTransfer.files[0];if(f&&/\.(stl|3mf)$/i.test(f.name)){const r=new FileReader();r.onload=ev=>loadFile(ev.target.result,f.name);r.readAsArrayBuffer(f);}});
+/** showLoading — Primed3D. */
 function showLoading(msg){
   $('loadAnim').style.display='block';$('pbarWrap').style.display='none';
   $('pt').textContent=msg||'Loading...';$('po').classList.add('vis');
 }
+/** setLoadMsg — Primed3D. */
 function setLoadMsg(msg){$('pt').textContent=msg;}
+/** hideLoading — Primed3D. */
 function hideLoading(){
   setTimeout(()=>{$('loadAnim').style.display='none';$('pbarWrap').style.display='';$('po').classList.remove('vis');},200);
 }
+/** loadFile — Primed3D. */
 function loadFile(buf,name){showLoading('Loading '+name+'...');setTimeout(()=>{if(/\.3mf$/i.test(name))load3MF(buf,name).catch(e=>{hideLoading();alert('Error loading 3MF: '+e.message);console.error(e);});else{try{const d=parseSTL(buf);loadModelData(d.p,d.n,name.replace(/\.stl$/i,''),d.colors,null,null).catch(e=>{hideLoading();alert('Error loading STL: '+e.message);console.error(e);});}catch(e){hideLoading();alert('Error parsing STL: '+e.message);}}},50);}
+/** setBH — Primed3D. */
 function setBH(hex){if(!/^#[0-9a-f]{6}$/i.test(hex))return;S.base.set(hex);$('bsw').style.background=hex;$('bhx').value=hex;$('bnp').value=hex;applyB();}
+/** applyB — Primed3D. */
 function applyB(){if(!S.geo)return;const nf=S.fc.length/3,r=S.base.r,g=S.base.g,b=S.base.b;for(let fi=0;fi<nf;fi++)if(!S.painted.has(fi)){S.fc[fi*3]=r;S.fc[fi*3+1]=g;S.fc[fi*3+2]=b;}rebuildTexCanvas();}
+/** resetBase — Primed3D. */
 function resetBase(){if(!S.geo)return;const nf=S.fc.length/3;
   pend.clear();
   for(const fi of S.painted)pend.set(fi,{oc:[S.fc[fi*3],S.fc[fi*3+1],S.fc[fi*3+2]],wp:true});
@@ -610,13 +639,16 @@ function resetBase(){if(!S.geo)return;const nf=S.fc.length/3;
   S.painted.clear();rebuildTexCanvas();commitU();}
 
 let gradArrow=null,gradCenterMarker=null;
+/** getGradDir — Primed3D. */
 function getGradDir(){
   // Default: back to front (positive Y). Yaw rotates around Z. Pitch tilts up/down.
   const yaw=S.gradYaw*Math.PI/180;
   const pitch=S.gradPitch*Math.PI/180;
   return new THREE.Vector3(Math.sin(yaw)*Math.cos(pitch),Math.cos(yaw)*Math.cos(pitch),Math.sin(pitch)).normalize();
 }
+/** onGradCenterChange — Primed3D. */
 function onGradCenterChange(val){S.gradCenter=+val/100;$('gradCenterV').textContent=val+'%';updGradArrow();}
+/** updGradArrow — Primed3D. */
 function updGradArrow(){
   if(gradArrow){sc.remove(gradArrow);gradArrow=null;}
   if(gradCenterMarker){sc.remove(gradCenterMarker);gradCenterMarker=null;}
@@ -641,9 +673,11 @@ function updGradArrow(){
   const ring=new THREE.Mesh(rg,rm);ring.lookAt(dir);
   gradCenterMarker.add(ring);sc.add(gradCenterMarker);
 }
+/** clearGradArrow — Primed3D. */
 function clearGradArrow(){if(gradArrow){sc.remove(gradArrow);gradArrow=null;}if(gradCenterMarker){sc.remove(gradCenterMarker);gradCenterMarker=null;}}
 
 // ── UV canvas helpers ──────────────────────────────────────────────────────────
+/** drawFaceOnCanvas — Primed3D. */
 function drawFaceOnCanvas(fi,r,g,b){
   if(!S.uvs||!S.texCtx)return;
   const u6=fi*6;
@@ -661,6 +695,7 @@ function drawFaceOnCanvas(fi,r,g,b){
   S.texCtx.fillRect(minU,minV,maxU-minU,maxV-minV);
 }
 
+/** rebuildTexCanvas — Primed3D. */
 function rebuildTexCanvas(){
   if(!S.uvs||!S.texCtx)return;
   // Fill entire canvas with base color
@@ -694,6 +729,7 @@ function rebuildTexCanvas(){
 }
 
 // ── UV Unwrapper ───────────────────────────────────────────────────────────────
+/** unwrapMesh — Primed3D. */
 async function unwrapMesh(posArr,nf){
   // Unique-face atlas: every face gets its own isolated rectangular patch.
   // CRITICAL: patch size MUST be computed so ALL nf faces fit without overflow.
@@ -742,9 +778,12 @@ const photoOv=$('photoOverlay');
 let pOvX=40,pOvY=40,pOvW=320,pOvH=213,pOvDrag=false,pOvResize=false,pOvDx=0,pOvDy=0;
 let pOvRot=0,pOvBaseW=320,pOvBaseH=213; // rotation (degrees) and original size for scale slider
 
+/** showPhotoOverlay — Primed3D. */
 function showPhotoOverlay(){if(S.photoImg)photoOv.style.display='block';}
+/** hidePhotoOverlay — Primed3D. */
 function hidePhotoOverlay(){photoOv.style.display='none';}
 
+/** posPhotoOverlay — Primed3D. */
 function posPhotoOverlay(){
   photoOv.style.left=pOvX+'px';photoOv.style.top=pOvY+'px';
   photoOv.style.width=pOvW+'px';photoOv.style.height=pOvH+'px';
@@ -752,6 +791,7 @@ function posPhotoOverlay(){
   photoOv.style.transform=`rotate(${pOvRot}deg)`;
 }
 
+/** resetPhotoOverlay — Primed3D. */
 function resetPhotoOverlay(){
   const r=vp.getBoundingClientRect();
   const ar=S.photoImg?S.photoImg.naturalHeight/S.photoImg.naturalWidth:0.667;
@@ -787,6 +827,7 @@ photoOv.addEventListener('wheel',e=>{
   posPhotoOverlay();
 },{passive:false});
 
+/** onPhotoScale — Primed3D. */
 function onPhotoScale(pct){
   const ar=S.photoImg?S.photoImg.naturalHeight/S.photoImg.naturalWidth:pOvH/pOvW;
   const cx=pOvX+pOvW/2,cy=pOvY+pOvH/2; // keep overlay centred on same point
@@ -794,6 +835,7 @@ function onPhotoScale(pct){
   pOvX=cx-pOvW/2;pOvY=cy-pOvH/2;
   $('photoScaleV').textContent=pct+'%';posPhotoOverlay();
 }
+/** onPhotoRot — Primed3D. */
 function onPhotoRot(deg){
   pOvRot=deg;$('photoRotV').textContent=deg+'°';posPhotoOverlay();
 }
@@ -814,6 +856,7 @@ $('photoFileIn').addEventListener('change',e=>{
   };img.src=url;
 });
 
+/** setPhotoMode — Primed3D. */
 function setPhotoMode(mode,ev){
   S.photoMode=mode;
   document.querySelectorAll('#photoModeGrp .fmb').forEach(b=>b.classList.remove('a'));
@@ -822,6 +865,7 @@ function setPhotoMode(mode,ev){
   if(mode!=='sel')clearPhotoSel();
   updPhotoSubTools();
 }
+/** updPhotoSubTools — Primed3D. */
 function updPhotoSubTools(){
   const inSel=S.tool==='photo'&&S.photoMode==='sel';
   const bw=$('br-wrap'),fo=$('fo');
@@ -839,6 +883,7 @@ function updPhotoSubTools(){
     bw.style.display='none';fo.style.display='none';
   }
 }
+/** clearPhotoSel — Primed3D. */
 function clearPhotoSel(){
   if(!S.geo)return;
   for(const fi of S.photoSel){
@@ -850,12 +895,14 @@ function clearPhotoSel(){
   if(S.tex)S.tex.needsUpdate=true;
   S.photoSel.clear();$('photoSelCount').textContent='0 faces selected';
 }
+/** addToPhotoSel — Primed3D. */
 function addToPhotoSel(fi){
   if(S.photoSel.has(fi))return;S.photoSel.add(fi);selPend.add(fi);
   const stripe=fi%2===0;drawFaceOnCanvas(fi,stripe?0.2:0.05,stripe?0.7:0.35,stripe?0.9:0.6);
   if(S.tex)S.tex.needsUpdate=true;
   $('photoSelCount').textContent=S.photoSel.size+' faces selected';
 }
+/** photoSelBrush — Primed3D. */
 function photoSelBrush(hit){
   if(!S.geo||!hit.point)return;
   const pos=S.geo.getAttribute('position').array;
@@ -876,6 +923,7 @@ function photoSelBrush(hit){
     }
   }
 }
+/** photoSelFill — Primed3D. */
 function photoSelFill(hit){
   if(!S.geo)return;const cfi=gfi(hit);if(cfi<0)return;
   if(S.fillMode==='connected'){
@@ -893,6 +941,7 @@ function photoSelFill(hit){
   }else{for(const fi of computeAngleFill(cfi))if(!S.photoSel.has(fi))addToPhotoSel(fi);}
 }
 
+/** bary2d — Primed3D. */
 function bary2d(px,py,ax,ay,bx,by,cx,cy){
   const d=(by-cy)*(ax-cx)+(cx-bx)*(ay-cy);
   if(Math.abs(d)<1e-6)return null;
@@ -902,6 +951,7 @@ function bary2d(px,py,ax,ay,bx,by,cx,cy){
   return(w0<-0.001||w1<-0.001||w2<-0.001)?null:[w0,w1,w2];
 }
 
+/** applyPhotoProjection — Primed3D. */
 function applyPhotoProjection(){
   if(!S.geo||!S.photoImg||!S.photoCtx){showToast('Please load a photo first.');return;}
   if(!S.uvs||!S.texCtx){showToast('UV map not ready.');return;}
@@ -1027,7 +1077,9 @@ function applyPhotoProjection(){
 }
 
 // Gradient tool
+/** setGradColor — Primed3D. */
 function setGradColor(hex){if(S.gradPick==='A'){S.gradA=hex;$('gradA').style.background=hex;}else{S.gradB=hex;$('gradB').style.background=hex;}}
+/** setGradMode — Primed3D. */
 function setGradMode(mode){
   S.gradMode=mode;
   document.querySelectorAll('#gradModeGrp .fmb').forEach(b=>b.classList.remove('a'));
@@ -1037,6 +1089,7 @@ function setGradMode(mode){
   if(mode==='sel'){S.gradPtA=null;S.gradPtB=null;updGradPtStatus();clearGradArrow();updGradSubTools();}
   else{updGradArrow();updGradSubTools();}
 }
+/** updGradSubTools — Primed3D. */
 function updGradSubTools(){
   const inSel=S.tool==='gradient'&&S.gradMode==='sel';
   const bw=$('br-wrap'),fo=$('fo');
@@ -1054,6 +1107,7 @@ function updGradSubTools(){
     bw.style.display='none';fo.style.display='none';
   }
 }
+/** clearGradSel — Primed3D. */
 function clearGradSel(){
   if(!S.geo)return;
   for(const fi of S.gradSel){
@@ -1066,6 +1120,7 @@ function clearGradSel(){
   S.gradSel.clear();S.gradPtA=null;S.gradPtB=null;clearGradPtSpheres();
   $('gradSelCount').textContent='0 faces selected';updGradPtStatus();
 }
+/** addToGradSel — Primed3D. */
 function addToGradSel(fi){
   if(S.gradSel.has(fi))return;
   S.gradSel.add(fi);selPend.add(fi);
@@ -1075,6 +1130,7 @@ function addToGradSel(fi){
   if(S.tex)S.tex.needsUpdate=true;
   $('gradSelCount').textContent=S.gradSel.size+' faces selected';
 }
+/** gradSelBrush — Primed3D. */
 function gradSelBrush(hit){
   if(!S.geo||!hit.point)return;
   const pos=S.geo.getAttribute('position').array,nf=S.fc.length/3;
@@ -1096,6 +1152,7 @@ function gradSelBrush(hit){
     }
   }
 }
+/** gradSelFill — Primed3D. */
 function gradSelFill(hit){
   if(!S.geo)return;
   const cfi=gfi(hit);if(cfi<0)return;
@@ -1112,6 +1169,7 @@ function gradSelFill(hit){
   }else{for(const fi of computeAngleFill(cfi))if(!S.gradSel.has(fi))addToGradSel(fi);}
 }
 let gradSphA=null,gradSphB=null;
+/** showGradPtSphere — Primed3D. */
 function showGradPtSphere(pt,which){
   // Fixed apparent screen size: radius = 1.5% of camera distance so it looks the same regardless of model scale
   const screenR=O.d*0.015;
@@ -1120,16 +1178,19 @@ function showGradPtSphere(pt,which){
   if(which==='A'){if(gradSphA)sc.remove(gradSphA);gradSphA=sph;}
   else{if(gradSphB)sc.remove(gradSphB);gradSphB=sph;}
 }
+/** clearGradPtSpheres — Primed3D. */
 function clearGradPtSpheres(){
   if(gradSphA){sc.remove(gradSphA);gradSphA=null;}
   if(gradSphB){sc.remove(gradSphB);gradSphB=null;}
 }
+/** updGradPtStatus — Primed3D. */
 function updGradPtStatus(){
   const el=$('gradPtStatus');
   if(!S.gradPtA)el.textContent='Click on model to set start point';
   else if(!S.gradPtB)el.textContent='Start set ✓ — click end point';
   else el.textContent='Start ✓ End ✓ — ready to apply';
 }
+/** handleGradClick — Primed3D. */
 function handleGradClick(hit){
   if(S.gradMode!=='sel')return;
   if(S.gradSel.size===0)return;
@@ -1138,6 +1199,7 @@ function handleGradClick(hit){
   else if(!S.gradPtB){S.gradPtB=pt.clone();showGradPtSphere(pt,'B');updGradPtStatus();}
   else{S.gradPtA=pt.clone();S.gradPtB=null;clearGradPtSpheres();showGradPtSphere(pt,'A');updGradPtStatus();}
 }
+/** applyGradient — Primed3D. */
 function applyGradient(){
   if(!S.geo)return;
   if(S.gradMode==='sel'&&S.gradSel.size>0&&(!S.gradPtA||!S.gradPtB)){
@@ -1204,16 +1266,21 @@ function applyGradient(){
   $('gradPanel').style.display='none';$('br-wrap').style.display='';$('fo').style.display='none';$('cs').style.display='';$('photoPanel').style.display='none';
   clearGradArrow();
 }
+/** showToast — Primed3D. */
 function showToast(msg,icon='⚠️'){
   const t=$('toast');$('toastMsg').textContent=msg;$('toastIcon').textContent=icon;
   t.classList.add('vis');if(t._timer)clearTimeout(t._timer);
   t._timer=setTimeout(hideToast,4000);
 }
+/** hideToast — Primed3D. */
 function hideToast(){const t=$('toast');t.classList.remove('vis');}
+/** gfi — Primed3D. */
 function gfi(h){if(h.faceIndex!==undefined)return h.faceIndex;if(h.face)return Math.floor(h.face.a/3);return-1;}
 // Helper: ensure camera matrices are fresh for projection
+/** syncCam — Primed3D. */
 function syncCam(){cam.updateMatrixWorld();cam.matrixWorldInverse.copy(cam.matrixWorld).invert();}
 // Helper: get screen-space brush size at a given 3D point
+/** getBrushPxAt — Primed3D. */
 function getBrushPxAt(pt){
   syncCam();
   const r=vp.getBoundingClientRect();
@@ -1223,6 +1290,7 @@ function getBrushPxAt(pt){
   return Math.max(6,Math.abs(e.x-c.x)*r.width/2);
 }
 // Approximate brush size using raycast hit or orbit target
+/** getBrushPxApprox — Primed3D. */
 function getBrushPxApprox(ev){
   const rect=vp.getBoundingClientRect();
   const mx=((ev.clientX-rect.left)/rect.width)*2-1;
@@ -1233,6 +1301,7 @@ function getBrushPxApprox(ev){
   if(h.length) return getBrushPxAt(h[0].point);
   return getBrushPxAt(O.t);
 }
+/** paint — Primed3D. */
 function paint(ev){if(!S.mesh)return;const rect=vp.getBoundingClientRect();mo.x=((ev.clientX-rect.left)/rect.width)*2-1;mo.y=-((ev.clientY-rect.top)/rect.height)*2+1;rc.setFromCamera(mo,cam);const hits=rc.intersectObject(S.mesh);if(!hits.length)return;const fi=gfi(hits[0]);if(fi<0||fi>=S.fc.length/3)return;
 if(S.tool==='eyedropper'){S.col.setRGB(S.fc[fi*3],S.fc[fi*3+1],S.fc[fi*3+2]);updCD();const hsv=r2h(S.col.r*255,S.col.g*255,S.col.b*255);S.hue=hsv[0]*360;S.sat=hsv[1];S.val=hsv[2];$('hs').value=S.hue;drawPk();S.painting=false;return;}
 if(S.tool==='orient'){orientToFace(fi);S.painting=false;return;}
@@ -1253,12 +1322,14 @@ if(S.tool==='photo'){
 }
 if(S.tool==='fill'){clearFillHover();fillF(fi);if(S.tex)S.tex.needsUpdate=true;S.painting=false;commitU();return;}
 if(S.tool==='brush')bSurf(hits[0].point,fi,hits[0].uv);else if(S.tool==='sphere-brush')bSph(hits[0].point);}
+/** mf — Primed3D. */
 function mf(fi){
   if(!pend.has(fi))pend.set(fi,{oc:[S.fc[fi*3],S.fc[fi*3+1],S.fc[fi*3+2]],wp:S.painted.has(fi)});
   S.fc[fi*3]=S.col.r;S.fc[fi*3+1]=S.col.g;S.fc[fi*3+2]=S.col.b;
   S.painted.add(fi);
   drawFaceOnCanvas(fi,S.col.r,S.col.g,S.col.b);
 }
+/** bSurf — Primed3D. */
 function bSurf(pt,cfi,hitUV){
   const pa=S.geo.getAttribute('position').array,r=S.brushR,vis=new Set([cfi]),q=[cfi];mf(cfi);
   // Starting face normal — only spread to faces within 90° (dot product > 0) to prevent
@@ -1279,6 +1350,7 @@ function bSurf(pt,cfi,hitUV){
   }
   if(S.tex)S.tex.needsUpdate=true;
 }
+/** bSph — Primed3D. */
 function bSph(pt){
   // Use raw position array (100× faster than BufferAttribute.getX() calls)
   const pa=S.geo.getAttribute('position').array,r2=S.brushR*S.brushR,nf=S.fc.length/3;
@@ -1289,9 +1361,13 @@ function bSph(pt){
   }
   if(S.tex)S.tex.needsUpdate=true; // was missing — sphere brush appeared to do nothing
 }
+/** fillF — Primed3D. */
 function fillF(sfi){if(S.fillMode==='connected'){const sr=S.fc[sfi*3],sg=S.fc[sfi*3+1],sb=S.fc[sfi*3+2],vis=new Set([sfi]),q=[sfi];let qh=0;while(qh<q.length){const fi=q[qh++]!;if(Math.abs(S.fc[fi*3]-sr)<.01&&Math.abs(S.fc[fi*3+1]-sg)<.01&&Math.abs(S.fc[fi*3+2]-sb)<.01){mf(fi);const nb=S.adj.get(fi);if(nb)for(const n of nb)if(!vis.has(n)){vis.add(n);q.push(n);}}}}else{for(const fi of computeAngleFill(sfi))mf(fi);}}
+/** commitU — Primed3D. */
 function commitU(){if(!pend.size)return;const e={ch:new Map()};for(const[fi,info]of pend)e.ch.set(fi,{oc:info.oc,nc:[S.fc[fi*3],S.fc[fi*3+1],S.fc[fi*3+2]],wp:info.wp,ip:S.painted.has(fi)});S.us.push(e);if(S.us.length>40)S.us.shift();S.rs=[];pend.clear();updUB();if(S.processed){S.processed=false;$('dl-overlay').style.display='none';$('reprocess-overlay').style.display='block';}}
+/** applyUR — Primed3D. */
 function applyUR(e,rev){const br=S.base.r,bg=S.base.g,bb=S.base.b;for(const[fi,info]of e.ch){const c=rev?info.oc:info.nc,p=rev?info.wp:info.ip;if(p){S.fc[fi*3]=c[0];S.fc[fi*3+1]=c[1];S.fc[fi*3+2]=c[2];S.painted.add(fi);}else{S.painted.delete(fi);S.fc[fi*3]=br;S.fc[fi*3+1]=bg;S.fc[fi*3+2]=bb;}}rebuildTexCanvas();}
+/** undo — Primed3D. */
 function undo(){
   if(!S.us.length)return;
   const e=S.us.pop();
@@ -1314,6 +1390,7 @@ function undo(){
   }
   S.rs.push(e);updUB();
 }
+/** redo — Primed3D. */
 function redo(){
   if(!S.rs.length)return;
   const e=S.rs.pop();
@@ -1335,13 +1412,17 @@ function redo(){
   }
   S.us.push(e);updUB();
 }
+/** updUB — Primed3D. */
 function updUB(){$('ub').disabled=!S.us.length;$('rb').disabled=!S.rs.length;}
 document.addEventListener('keydown',e=>{const mod=e.metaKey||e.ctrlKey;if(mod&&e.key==='z'){e.preventDefault();undo();}if(mod&&e.key==='y'){e.preventDefault();redo();}if(mod&&e.key>='1'&&e.key<='6'){e.preventDefault();setView(['front','back','left','right','top','bottom'][+e.key-1]);}});
 document.querySelectorAll('.tb').forEach(btn=>btn.addEventListener('click',()=>{document.querySelectorAll('.tb').forEach(b=>b.classList.remove('a'));btn.classList.add('a');$('orientBtn').classList.remove('a');$('scaleBtn').classList.remove('a');hideScaleUI();S.tool=btn.dataset.tool;const names={brush:'Brush','sphere-brush':'Sphere Brush',fill:'Fill',eyedropper:'Colour Picker',gradient:'Gradient',photo:'Photo'};$('st').textContent='Tool: '+(names[S.tool]||S.tool);if(S.tool==='gradient'){$('fo').style.display='none';$('br-wrap').style.display='none';$('gradPanel').style.display='block';$('cs').style.display='none';$('photoPanel').style.display='none';clearPhotoSel();hidePhotoOverlay();updGradSubTools();updGradArrow();}else if(S.tool==='photo'){$('fo').style.display='none';$('br-wrap').style.display='none';$('gradPanel').style.display='none';$('cs').style.display='none';$('photoPanel').style.display='';clearGradSel();clearGradArrow();updPhotoSubTools();if(S.photoImg)showPhotoOverlay();}else{const _bs=$('bs');if(_bs){_bs.appendChild($('br-wrap'));_bs.appendChild($('fo'));}$('fo').style.display=S.tool==='fill'?'':'none';$('br-wrap').style.display=(S.tool==='brush'||S.tool==='sphere-brush')?'':'none';$('gradPanel').style.display='none';$('photoPanel').style.display='none';$('cs').style.display='';clearGradSel();clearPhotoSel();clearGradArrow();hidePhotoOverlay();}}));
 $('fmode').addEventListener('change',function(){const descs={cmy:'Standard subtractive colour mixing. Best for vibrant colours with a white base filament in the printer.',wcmy:'Adds white filament for cleaner pastels and highlights. Use when your base isn\'t white, or for better light colour accuracy. Requires 4 filament slots.',kcmy:'Adds black filament for richer darks and shadows. Avoids muddy dark tones from CMY overlap. Requires 4 filament slots.',wkcmy:'Full spectrum — white for highlights, black for shadows, CMY for colours. Best colour accuracy but requires 5 filament slots.','2c':'Dual nozzle mode. Pick two filament colours — painted surfaces are dithered between them. Great for gradients and two-tone effects.',solid:'Exports each painted face as a solid flat colour — no dithering, no CMY filaments. Use this to paint a model for normal multi-colour printing (e.g. in Bambu Studio with a multi-filament printer). Not for colour blending.'};$('fmDesc').textContent=descs[this.value]||'';$('twoColorPanel').style.display=this.value==='2c'?'block':'none';$('solidColPanel').style.display=this.value==='solid'?'block':'none';});
+/** togWF — Primed3D. */
 function togWF(){S.wf=!S.wf;if(S.wfm)S.wfm.visible=S.wf;$('wfb').classList.toggle('a',S.wf);}
+/** togGrid — Primed3D. */
 function togGrid(){gridH.visible=!gridH.visible;$('grb').classList.toggle('a',gridH.visible);}
 
+/** orientToFace — Primed3D. */
 function orientToFace(fi){
   if(!S.geo)return;
   S.photoProjection=null; // geometry positions change, saved camera projection invalidated
@@ -1395,6 +1476,7 @@ function orientToFace(fi){
 
 // Scale tool
 let scaleBBox=null,origDims=null;
+/** showScaleUI — Primed3D. */
 function showScaleUI(){
   $('scalePanel').style.display='block';
   updateDims();
@@ -1402,19 +1484,23 @@ function showScaleUI(){
   $('scaleSlider').value=100;$('scalePct').value=100;
   showBBox();
 }
+/** hideScaleUI — Primed3D. */
 function hideScaleUI(){
   $('scalePanel').style.display='none';
   hideBBox();
 }
+/** showBBox — Primed3D. */
 function showBBox(){
   hideBBox();
   if(!S.mesh)return;
   scaleBBox=new THREE.BoxHelper(S.mesh,0x6c5ce7);
   sc.add(scaleBBox);
 }
+/** hideBBox — Primed3D. */
 function hideBBox(){
   if(scaleBBox){sc.remove(scaleBBox);scaleBBox=null;}
 }
+/** updateDims — Primed3D. */
 function updateDims(){
   if(!S.geo)return;
   S.geo.computeBoundingBox();
@@ -1424,6 +1510,7 @@ function updateDims(){
   $('dimY').value=sy.toFixed(2);
   $('dimZ').value=sz.toFixed(2);
 }
+/** onDimChange — Primed3D. */
 function onDimChange(axis,val){
   if(!S.geo)return;
   S.geo.computeBoundingBox();
@@ -1434,6 +1521,7 @@ function onDimChange(axis,val){
   scaleGeo(factor);
   if(origDims){const pct=Math.round(+$('dimX').value/origDims.x*100);$('scalePct').value=pct;$('scaleSlider').value=Math.min(500,Math.max(10,pct));}
 }
+/** onScaleSlider — Primed3D. */
 function onScaleSlider(val){
   if(!S.geo||!origDims)return;
   const pct=parseFloat(val)/100;
@@ -1446,6 +1534,7 @@ function onScaleSlider(val){
   if(Math.abs(factor-1)<0.001)return;
   scaleGeo(factor);
 }
+/** onScalePctType — Primed3D. */
 function onScalePctType(val){
   if(!S.geo||!origDims)return;
   const pct=Math.max(1,parseFloat(val)||100)/100;
@@ -1458,6 +1547,7 @@ function onScalePctType(val){
   if(Math.abs(factor-1)<0.001)return;
   scaleGeo(factor);
 }
+/** scaleGeo — Primed3D. */
 function scaleGeo(factor){
   if(Math.abs(factor-1)<1e-6)return;
   // Invalidate saved photo projection — its camera matrices are relative to the
@@ -1484,6 +1574,7 @@ function scaleGeo(factor){
 }
 
 let hoverFi=-1;
+/** highlightFace — Primed3D. */
 function highlightFace(fi){
   if(fi===hoverFi)return;
   if(hoverFi>=0){
@@ -1493,17 +1584,27 @@ function highlightFace(fi){
   hoverFi=fi;
   if(fi>=0){drawFaceOnCanvas(fi,1,1,0);if(S.tex)S.tex.needsUpdate=true;}
 }
+/** clearHighlight — Primed3D. */
 function clearHighlight(){if(hoverFi>=0)highlightFace(-1);}
 
 let pkC,pkX;
+/** initPk — Primed3D. */
 function initPk(){pkC=$('cpc');pkX=pkC.getContext('2d');drawPk();pkC.onmousedown=pickC;pkC.onmousemove=e=>{if(e.buttons===1)pickC(e);};}
+/** drawPk — Primed3D. */
 function drawPk(){const w=pkC.width,h=pkC.height,img=pkX.createImageData(w,h);for(let y=0;y<h;y++)for(let x=0;x<w;x++){const rgb=h2r(S.hue/360,x/w,1-y/h),i=(y*w+x)*4;img.data[i]=rgb[0];img.data[i+1]=rgb[1];img.data[i+2]=rgb[2];img.data[i+3]=255;}pkX.putImageData(img,0,0);updMk();}
+/** updMk — Primed3D. */
 function updMk(){const m=$('cpMarker');if(m){m.style.left=(S.sat*pkC.width)+'px';m.style.top=((1-S.val)*pkC.height)+'px';}const h=$('hsMarker');if(h)h.style.left=(S.hue/360*100)+'%';}
+/** pickC — Primed3D. */
 function pickC(e){const r=pkC.getBoundingClientRect();S.sat=Math.max(0,Math.min(1,(e.clientX-r.left)/r.width));S.val=Math.max(0,Math.min(1,1-(e.clientY-r.top)/r.height));const rgb=h2r(S.hue/360,S.sat,S.val);S.col.setRGB(rgb[0]/255,rgb[1]/255,rgb[2]/255);updCD();updMk();}
+/** uHue — Primed3D. */
 function uHue(v){S.hue=v;drawPk();const rgb=h2r(S.hue/360,S.sat,S.val);S.col.setRGB(rgb[0]/255,rgb[1]/255,rgb[2]/255);updCD();}
+/** updCD — Primed3D. */
 function updCD(){const hex='#'+S.col.getHexString();$('cc').style.background=hex;$('hi').value=hex;}
+/** sCH — Primed3D. */
 function sCH(hex){if(!/^#[0-9a-f]{6}$/i.test(hex))return;S.col.set(hex);updCD();const hsv=r2h(S.col.r*255,S.col.g*255,S.col.b*255);S.hue=hsv[0]*360;S.sat=hsv[1];S.val=hsv[2];$('hs').value=S.hue;drawPk();}
+/** h2r — Primed3D. */
 function h2r(h,s,v){let r,g,b;const i=Math.floor(h*6),f=h*6-i,p=v*(1-s),q=v*(1-f*s),t=v*(1-(1-f)*s);switch(i%6){case 0:r=v;g=t;b=p;break;case 1:r=q;g=v;b=p;break;case 2:r=p;g=v;b=t;break;case 3:r=p;g=q;b=v;break;case 4:r=t;g=p;b=v;break;case 5:r=v;g=p;b=q;break;}return[Math.round(r*255),Math.round(g*255),Math.round(b*255)];}
+/** r2h — Primed3D. */
 function r2h(r,g,b){r/=255;g/=255;b/=255;const mx=Math.max(r,g,b),mn=Math.min(r,g,b),d=mx-mn;let h,s=mx===0?0:d/mx,v=mx;if(mx===mn)h=0;else{switch(mx){case r:h=(g-b)/d+(g<b?6:0);break;case g:h=(b-r)/d+2;break;case b:h=(r-g)/d+4;break;}h/=6;}return[h,s,v];}
 
 // ===========================================================
@@ -1513,22 +1614,30 @@ function r2h(r,g,b){r/=255;g/=255;b/=255;const mx=Math.max(r,g,b),mn=Math.min(r,
 const sl=ms=>new Promise(r=>setTimeout(r,ms));
 
 // Clip triangle to Z band
+/** cTZ — Primed3D. */
 function cTZ(tri,zB,zT){let ps=[tri];ps=cPs(ps,zB,true);ps=cPs(ps,zT,false);const o=[];for(const p of ps){if(p.length<3)continue;for(let i=1;i<p.length-1;i++)o.push([p[0],p[i],p[i+1]]);}return o;}
+/** cPs — Primed3D. */
 function cPs(ps,z,ab){const o=[];for(const p of ps){const c=cP(p,z,ab);if(c.length>=3)o.push(c);}return o;}
+/** cP — Primed3D. */
 function cP(poly,z,ab){const o=[];for(let i=0;i<poly.length;i++){const c=poly[i],n=poly[(i+1)%poly.length],cI=ab?c[2]>=z-1e-8:c[2]<=z+1e-8,nI=ab?n[2]>=z-1e-8:n[2]<=z+1e-8;if(cI){o.push(c);if(!nI)o.push(lv(c,n,z));}else if(nI)o.push(lv(c,n,z));}return o;}
+/** lv — Primed3D. */
 function lv(a,b,z){const d=b[2]-a[2];if(Math.abs(d)<1e-12)return[a[0],a[1],z];const t=(z-a[2])/d;return[a[0]+t*(b[0]-a[0]),a[1]+t*(b[1]-a[1]),z];}
 
 // ── Filament Colour Calibration ───────────────────────────────────────────────
 const FCM_DEFAULTS={c:'#00FFFF',m:'#FF00FF',y:'#FFFF00',k:'#000000',w:'#FFFFFF'};
+/** h2rgb — Primed3D. */
 function h2rgb(hex){const h=hex.replace('#','');return[parseInt(h.substr(0,2),16)/255,parseInt(h.substr(2,2),16)/255,parseInt(h.substr(4,2),16)/255];}
+/** fcmSync — Primed3D. */
 function fcmSync(ch,val){
   if(!/^#[0-9a-fA-F]{6}$/.test(val))return;
   const sw=$('fcmSw'+ch),np=$('fcmNp'+ch);
   if(sw)sw.style.background=val;if(np)np.value=val;
 }
+/** fcmFromPicker — Primed3D. */
 function fcmFromPicker(ch,val){
   const hex=$('fcmHex'+ch);if(hex){hex.value=val;fcmSync(ch,val);}
 }
+/** openFilColModal — Primed3D. */
 function openFilColModal(){
   const fh=S.filHex;
   ['C','M','Y','W','K'].forEach(c=>{
@@ -1539,7 +1648,9 @@ function openFilColModal(){
   });
   $('filColModal').classList.add('vis');
 }
+/** closeFilColModal — Primed3D. */
 function closeFilColModal(){$('filColModal').classList.remove('vis');}
+/** resetFilColDefaults — Primed3D. */
 function resetFilColDefaults(){
   Object.assign(S.filHex,FCM_DEFAULTS);
   ['C','M','Y','W','K'].forEach(c=>{
@@ -1548,6 +1659,7 @@ function resetFilColDefaults(){
     if(hx)hx.value=v;if(sw)sw.style.background=v;if(np)np.value=v;
   });
 }
+/** applyFilCol — Primed3D. */
 function applyFilCol(){
   ['C','M','Y','W','K'].forEach(c=>{
     const v=($('fcmHex'+c)||{}).value||'';
@@ -1562,6 +1674,7 @@ function applyFilCol(){
 // Uses Frank-Wolfe algorithm — guaranteed to converge to the global minimum
 // over a convex set. Correctly handles White→100%W, Black→100%K, etc.
 // Results are cached per unique quantized colour so this is called at most once per colour.
+/** makeDecompose — Primed3D. */
 function makeDecompose(filRGB){
   const n=filRGB.length;
   return function(r8,g8,b8){
@@ -1582,6 +1695,7 @@ function makeDecompose(filRGB){
   };
 }
 
+/** processModel — Primed3D. */
 async function processModel(){
   if(!S.mesh)return;
   const ov=$('po');ov.classList.add('vis');const fe=$('pf'),te=$('pt');
@@ -1778,6 +1892,7 @@ async function processModel(){
   let ppVM=null,ppPM=null;
   if(hasPhoto){ppVM=pp.viewMat.elements;ppPM=pp.projMat.elements;}
 
+  /** sampleSavedPhoto — map world point through saved projection to photo RGB. */
   function sampleSavedPhoto(cx,cy,cz){
     // Apply view matrix (world → view)
     const vx=ppVM[0]*cx+ppVM[4]*cy+ppVM[8]*cz+ppVM[12];
@@ -1806,6 +1921,7 @@ async function processModel(){
   }
 
   const Q=8;
+  /** getColor — face or sub-triangle colour (photo or dither-quantized paint). */
   function getColor(fi,cx,cy,cz){
     if(hasPhoto&&pp.faces.has(fi)){
       const tc=sampleSavedPhoto(cx,cy,cz);
@@ -1817,6 +1933,7 @@ async function processModel(){
   // Lazy dither sequence cache
   // Uses proportional Bresenham with deterministic tie-breaking
   // for spatial coherence (similar colors → similar sequences)
+  /** getDitherSeq — layer-wise filament index sequence for one RGB. */
   function getDitherSeq(r,g,b){
     const key=r+','+g+','+b;
     if(colorSeqs.has(key))return{key,seq:colorSeqs.get(key)};
@@ -1953,6 +2070,7 @@ async function processModel(){
   // Helper: convert filament index to the hex encoding used by paint_color (Orca)
   // and slic3rpe:mmu_segmentation (PrusaSlicer) — identical encoding, different attribute names.
   // filament 0 = default, no attribute. filament 1→"8", 2→"0C", 3→"1C", 4→"2C" etc.
+  /** filamentToColorHex — encode filament index for 3MF paint attributes. */
   function filamentToColorHex(fi){
     if(fi===0)return null;
     const state=fi<=2?fi+1:7+(fi-3)*4; // matches stateToFilament inverse
@@ -2046,6 +2164,7 @@ async function processModel(){
   info.innerHTML='Verts: <span>'+uid.toLocaleString()+'</span> · Tris: <span>'+triData.length.toLocaleString()+'</span><br>'+
     M.ch.map((ch,i)=>'<span style="color:'+cols[i]+'">'+ch.n[0]+':'+counts[i].toLocaleString()+'</span>').join(' · ')+' · '+nL+' layers';
 }
+/** dl3MF — Primed3D. */
 function dl3MF(){
   if(!S.mdl3mf)return;
   const mode=$('fmode').value.toUpperCase();
@@ -2056,6 +2175,7 @@ function dl3MF(){
 }
 
 // === ZIP ===
+/** makeZip — Primed3D. */
 function makeZip(files){
   const enc=new TextEncoder();
   let offset=0;const entries=[];
