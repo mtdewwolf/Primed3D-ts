@@ -439,6 +439,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;heigh
 <div id="po"><div class="print-anim" id="loadAnim" style="display:none"><div class="print-cube"><div class="face fr"></div><div class="face bk"></div><div class="face lt"></div><div class="face rt"></div><div class="face tp"></div><div class="face bt"></div><div class="txt3d"><span class="t1">Primed</span><span class="t2">3D</span></div></div></div><div id="pt">Processing...</div><div class="pbar" id="pbarWrap"><div class="pfill" id="pf"></div></div></div>
 <div id="bc"></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="primed3d-core.js"></script>
 <script>
 const $=id=>document.getElementById(id);
 // ── Theme ────────────────────────────────────────────────
@@ -457,7 +458,9 @@ function toggleTheme(){
   $('themeIcon').innerHTML=light?YY_LIGHT:YY_DARK;
   $('themeLabel').textContent=light?'Lite Mode':'Dark Mode';
 }
-const S={fn:'',tool:'brush',brushR:5,fillMode:'connected',hue:0,sat:1,val:1,col:new THREE.Color(1,0,0),base:new THREE.Color(.78,.78,.78),painting:false,mesh:null,geo:null,fc:null,painted:null,adj:null,fn2:null,us:[],rs:[],wf:false,wfm:null,mdl3mf:null,msz:1,processed:false,tex:null,uvs:null,texCtx:null,texW:0,texH:0,gradA:'#ff0000',gradB:'#0000ff',gradAxis:'z',gradPick:'A',fil2A:'#ffffff',fil2B:'#000000',gradMode:'all',gradSubTool:'brush',gradSel:new Set(),gradPtA:null,gradPtB:null,gradYaw:0,gradPitch:0,gradCenter:0.5,
+const P3D=window.Primed3DCore;
+if(!P3D)throw new Error('primed3d-core.js failed to load');
+const S={fn:'',tool:'brush',brushR:5,fillMode:'connected',hue:0,sat:1,val:1,col:new THREE.Color(1,0,0),base:new THREE.Color(.78,.78,.78),painting:false,mesh:null,geo:null,fc:null,painted:null,adj:null,fn2:null,centroids:null,us:[],rs:[],wf:false,wfm:null,mdl3mf:null,msz:1,processed:false,tex:null,uvs:null,texCtx:null,texW:0,texH:0,gradA:'#ff0000',gradB:'#0000ff',gradAxis:'z',gradPick:'A',fil2A:'#ffffff',fil2B:'#000000',gradMode:'all',gradSubTool:'brush',gradSel:new Set(),gradPtA:null,gradPtB:null,gradYaw:0,gradPitch:0,gradCenter:0.5,
 filHex:{c:'#00FFFF',m:'#FF00FF',y:'#FFFF00',k:'#000000',w:'#FFFFFF'},photoProjection:null};
 let pend=new Map();
 let selPend=new Set(); // tracks faces added to grad/photo sel during current brush stroke
@@ -468,19 +471,7 @@ let fillHoverFaces=new Set(); // faces currently highlighted by fill-angle previ
 // Used by: fill-angle hover preview, fillF, gradSelFill, photoSelFill.
 function computeAngleFill(startFi){
   const ma=+$('fa').value*Math.PI/180;
-  const snx=S.fn2[startFi*3],sny=S.fn2[startFi*3+1],snz=S.fn2[startFi*3+2];
-  const result=new Set([startFi]);
-  const q=[startFi];
-  while(q.length){
-    const fi=q.shift();
-    const nb=S.adj.get(fi);if(!nb)continue;
-    for(const n of nb){
-      if(result.has(n))continue;
-      const nx=S.fn2[n*3],ny=S.fn2[n*3+1],nz=S.fn2[n*3+2];
-      if(Math.acos(Math.max(-1,Math.min(1,snx*nx+sny*ny+snz*nz)))<=ma){result.add(n);q.push(n);}
-    }
-  }
-  return result;
+  return P3D.angleFill(startFi,S.adj,S.fn2,ma);
 }
 
 // Clear the fill-angle hover highlight, restoring each face to its actual colour
@@ -948,9 +939,9 @@ async function loadModelData(posArr,nf,name,faceColors,_uvs,_texCanvas){
     S.fc[i*3]=r;S.fc[i*3+1]=g;S.fc[i*3+2]=b;
   }
 
-  // Compute face normals
-  S.fn2=new Float32Array(nf*3);
-  for(let i=0;i<nf;i++){const i9=i*9,e1x=posArr[i9+3]-posArr[i9],e1y=posArr[i9+4]-posArr[i9+1],e1z=posArr[i9+5]-posArr[i9+2],e2x=posArr[i9+6]-posArr[i9],e2y=posArr[i9+7]-posArr[i9+1],e2z=posArr[i9+8]-posArr[i9+2];let nx=e1y*e2z-e1z*e2y,ny=e1z*e2x-e1x*e2z,nz=e1x*e2y-e1y*e2x;const l=Math.sqrt(nx*nx+ny*ny+nz*nz)||1;S.fn2[i*3]=nx/l;S.fn2[i*3+1]=ny/l;S.fn2[i*3+2]=nz/l;}
+  // Precompute face data used by painting/fill tools.
+  S.fn2=P3D.computeFaceNormals(posArr,nf);
+  S.centroids=P3D.computeCentroids(posArr,nf);
   buildAdj(posArr,nf);
 
   // UV unwrap
@@ -1024,7 +1015,8 @@ function buildAdj(pos,nf){
   // 1e4 (0.0001mm) was too tight — some STL exporters produce cube-face internal-diagonal
   // vertices that differ by ~0.0001mm, causing the two triangles of a flat face to appear
   // non-adjacent and breaking the angle-limit fill tool on vertical faces.
-  const pr=1e3,vk=(x,y,z)=>`${Math.round(x*pr)},${Math.round(y*pr)},${Math.round(z*pr)}`;const e2f=new Map();for(let fi=0;fi<nf;fi++)for(let e=0;e<3;e++){const a=fi*9+e*3,b=fi*9+((e+1)%3)*3,ka=vk(pos[a],pos[a+1],pos[a+2]),kb=vk(pos[b],pos[b+1],pos[b+2]),ek=ka<kb?ka+'|'+kb:kb+'|'+ka;if(!e2f.has(ek))e2f.set(ek,[]);e2f.get(ek).push(fi);}S.adj=new Map();for(let fi=0;fi<nf;fi++)S.adj.set(fi,new Set());for(const fs of e2f.values())for(let a=0;a<fs.length;a++)for(let b=a+1;b<fs.length;b++){S.adj.get(fs[a]).add(fs[b]);S.adj.get(fs[b]).add(fs[a]);}}
+  S.adj=P3D.buildAdjacency(pos,nf,1e3);
+}
 $('fi').addEventListener('change',e=>{const f=e.target.files[0];if(f){const r=new FileReader();r.onload=ev=>loadFile(ev.target.result,f.name);r.readAsArrayBuffer(f);}});
 document.addEventListener('dragover',e=>{e.preventDefault();$('do').style.display='flex';});
 document.addEventListener('dragleave',e=>{if(!e.relatedTarget)$('do').style.display='none';});
@@ -1296,13 +1288,8 @@ function addToPhotoSel(fi){
 }
 function photoSelBrush(hit){
   if(!S.geo||!hit.point)return;
-  const pos=S.geo.getAttribute('position').array;
   const cfi=gfi(hit);if(cfi<0)return;
-  addToPhotoSel(cfi);
-  const snx=S.fn2[cfi*3],sny=S.fn2[cfi*3+1],snz=S.fn2[cfi*3+2];
-  const r2=S.brushR*S.brushR,px=hit.point.x,py=hit.point.y,pz=hit.point.z;
-  const visited=new Set([cfi]),queue=[cfi];
-  while(queue.length){const fi=queue.shift();const nb=S.adj.get(fi);if(!nb)continue;for(const nfi of nb){if(visited.has(nfi))continue;visited.add(nfi);if(S.fn2[nfi*3]*snx+S.fn2[nfi*3+1]*sny+S.fn2[nfi*3+2]*snz<0)continue;const i9=nfi*9,cx=(pos[i9]+pos[i9+3]+pos[i9+6])/3,cy=(pos[i9+1]+pos[i9+4]+pos[i9+7])/3,cz=(pos[i9+2]+pos[i9+5]+pos[i9+8])/3;if((cx-px)**2+(cy-py)**2+(cz-pz)**2<=r2){addToPhotoSel(nfi);queue.push(nfi);}}}
+  P3D.collectSurfaceBrush(cfi,hit.point.x,hit.point.y,hit.point.z,S.brushR,S.adj,S.fn2,S.centroids,addToPhotoSel);
 }
 function photoSelFill(hit){
   if(!S.geo)return;const cfi=gfi(hit);if(cfi<0)return;
@@ -1497,23 +1484,8 @@ function addToGradSel(fi){
 }
 function gradSelBrush(hit){
   if(!S.geo||!hit.point)return;
-  const pos=S.geo.getAttribute('position').array,nf=S.fc.length/3;
   const cfi=gfi(hit);if(cfi<0)return;
-  addToGradSel(cfi);
-  const snx=S.fn2[cfi*3],sny=S.fn2[cfi*3+1],snz=S.fn2[cfi*3+2];
-  const r2=S.brushR*S.brushR,px=hit.point.x,py=hit.point.y,pz=hit.point.z;
-  const visited=new Set([cfi]),queue=[cfi];
-  while(queue.length){
-    const fi=queue.shift();
-    const nb=S.adj.get(fi);if(!nb)continue;
-    for(const nfi of nb){
-      if(visited.has(nfi))continue;visited.add(nfi);
-      if(S.fn2[nfi*3]*snx+S.fn2[nfi*3+1]*sny+S.fn2[nfi*3+2]*snz<0)continue;
-      const i9=nfi*9,cx=(pos[i9]+pos[i9+3]+pos[i9+6])/3,cy=(pos[i9+1]+pos[i9+4]+pos[i9+7])/3,cz=(pos[i9+2]+pos[i9+5]+pos[i9+8])/3;
-      const d2=(cx-px)*(cx-px)+(cy-py)*(cy-py)+(cz-pz)*(cz-pz);
-      if(d2<=r2){addToGradSel(nfi);queue.push(nfi);}
-    }
-  }
+  P3D.collectSurfaceBrush(cfi,hit.point.x,hit.point.y,hit.point.z,S.brushR,S.adj,S.fn2,S.centroids,addToGradSel);
 }
 function gradSelFill(hit){
   if(!S.geo)return;
@@ -1678,34 +1650,14 @@ function mf(fi){
   drawFaceOnCanvas(fi,S.col.r,S.col.g,S.col.b);
 }
 function bSurf(pt,cfi,hitUV){
-  const pa=S.geo.getAttribute('position').array,r=S.brushR,vis=new Set([cfi]),q=[cfi];mf(cfi);
-  // Starting face normal — only spread to faces within 90° (dot product > 0) to prevent
-  // the brush BFS from rounding corners onto perpendicular/back faces
-  const snx=S.fn2[cfi*3],sny=S.fn2[cfi*3+1],snz=S.fn2[cfi*3+2];
-  while(q.length){
-    const fi=q.shift();const nb=S.adj.get(fi);if(!nb)continue;
-    for(const n of nb){
-      if(vis.has(n))continue;vis.add(n);
-      // Skip faces pointing away from the starting face (more than 90° turn)
-      if(S.fn2[n*3]*snx+S.fn2[n*3+1]*sny+S.fn2[n*3+2]*snz<0)continue;
-      const i9=n*9;
-      const cx=(pa[i9]+pa[i9+3]+pa[i9+6])/3,cy=(pa[i9+1]+pa[i9+4]+pa[i9+7])/3,cz=(pa[i9+2]+pa[i9+5]+pa[i9+8])/3;
-      if(Math.sqrt((cx-pt.x)**2+(cy-pt.y)**2+(cz-pt.z)**2)<=r){mf(n);q.push(n);}
-    }
-  }
+  P3D.collectSurfaceBrush(cfi,pt.x,pt.y,pt.z,S.brushR,S.adj,S.fn2,S.centroids,mf);
   if(S.tex)S.tex.needsUpdate=true;
 }
 function bSph(pt){
-  // Use raw position array (100× faster than BufferAttribute.getX() calls)
-  const pa=S.geo.getAttribute('position').array,r2=S.brushR*S.brushR,nf=S.fc.length/3;
-  for(let fi=0;fi<nf;fi++){
-    const i9=fi*9;
-    const cx=(pa[i9]+pa[i9+3]+pa[i9+6])/3,cy=(pa[i9+1]+pa[i9+4]+pa[i9+7])/3,cz=(pa[i9+2]+pa[i9+5]+pa[i9+8])/3;
-    if((cx-pt.x)**2+(cy-pt.y)**2+(cz-pt.z)**2<=r2)mf(fi);
-  }
+  P3D.collectSphereBrush(pt.x,pt.y,pt.z,S.brushR,S.fc.length/3,S.centroids,mf);
   if(S.tex)S.tex.needsUpdate=true; // was missing — sphere brush appeared to do nothing
 }
-function fillF(sfi){if(S.fillMode==='connected'){const sr=S.fc[sfi*3],sg=S.fc[sfi*3+1],sb=S.fc[sfi*3+2],vis=new Set([sfi]),q=[sfi];while(q.length){const fi=q.shift();if(Math.abs(S.fc[fi*3]-sr)<.01&&Math.abs(S.fc[fi*3+1]-sg)<.01&&Math.abs(S.fc[fi*3+2]-sb)<.01){mf(fi);const nb=S.adj.get(fi);if(nb)for(const n of nb)if(!vis.has(n)){vis.add(n);q.push(n);}}}}else{for(const fi of computeAngleFill(sfi))mf(fi);}}
+function fillF(sfi){if(S.fillMode==='connected'){P3D.collectConnectedColorFill(sfi,S.fc,S.adj,mf);}else{for(const fi of computeAngleFill(sfi))mf(fi);}}
 function commitU(){if(!pend.size)return;const e={ch:new Map()};for(const[fi,info]of pend)e.ch.set(fi,{oc:info.oc,nc:[S.fc[fi*3],S.fc[fi*3+1],S.fc[fi*3+2]],wp:info.wp,ip:S.painted.has(fi)});S.us.push(e);if(S.us.length>40)S.us.shift();S.rs=[];pend.clear();updUB();if(S.processed){S.processed=false;$('dl-overlay').style.display='none';$('reprocess-overlay').style.display='block';}}
 function applyUR(e,rev){const br=S.base.r,bg=S.base.g,bb=S.base.b;for(const[fi,info]of e.ch){const c=rev?info.oc:info.nc,p=rev?info.wp:info.ip;if(p){S.fc[fi*3]=c[0];S.fc[fi*3+1]=c[1];S.fc[fi*3+2]=c[2];S.painted.add(fi);}else{S.painted.delete(fi);S.fc[fi*3]=br;S.fc[fi*3+1]=bg;S.fc[fi*3+2]=bb;}}rebuildTexCanvas();}
 function undo(){
@@ -1788,21 +1740,14 @@ function orientToFace(fi){
   for(let i=0;i<pos.count;i++) pos.setZ(i,pos.getZ(i)-zMin);
   pos.needsUpdate=true;
   S.geo.computeVertexNormals();
-  // Recompute ALL face normals from scratch
   const p=pos.array,nf2=S.fc.length/3;
-  for(let i=0;i<nf2;i++){
-    const i9=i*9;
-    const e1x=p[i9+3]-p[i9],e1y=p[i9+4]-p[i9+1],e1z=p[i9+5]-p[i9+2];
-    const e2x=p[i9+6]-p[i9],e2y=p[i9+7]-p[i9+1],e2z=p[i9+8]-p[i9+2];
-    let fnx=e1y*e2z-e1z*e2y,fny=e1z*e2x-e1x*e2z,fnz=e1x*e2y-e1y*e2x;
-    const l=Math.sqrt(fnx*fnx+fny*fny+fnz*fnz)||1;
-    S.fn2[i*3]=fnx/l;S.fn2[i*3+1]=fny/l;S.fn2[i*3+2]=fnz/l;
-  }
+  S.fn2=P3D.computeFaceNormals(p,nf2);
+  S.centroids=P3D.computeCentroids(p,nf2);
   // Rebuild wireframe
   if(S.wfm){sc.remove(S.wfm);S.wfm=new THREE.LineSegments(new THREE.WireframeGeometry(S.geo),
     new THREE.LineBasicMaterial({color:0x444466,opacity:.2,transparent:true}));S.wfm.visible=S.wf;sc.add(S.wfm);}
   // Rebuild adjacency
-  buildAdj(pos.array,nf2);
+  buildAdj(p,nf2);
   // Force geometry update
   S.geo.computeBoundingBox();S.geo.computeBoundingSphere();
   resetCamera();
@@ -1893,6 +1838,7 @@ function scaleGeo(factor){
   if(Math.abs(zMin)>0.001) for(let i=0;i<pos.count;i++) pos.setZ(i,pos.getZ(i)-zMin);
   pos.needsUpdate=true;
   S.geo.computeBoundingBox();S.geo.computeBoundingSphere();
+  S.centroids=P3D.computeCentroids(pos.array,S.fc.length/3);
   if(scaleBBox)scaleBBox.update();
   if(S.wfm){sc.remove(S.wfm);S.wfm=new THREE.LineSegments(new THREE.WireframeGeometry(S.geo),
     new THREE.LineBasicMaterial({color:0x444466,opacity:.2,transparent:true}));S.wfm.visible=S.wf;sc.add(S.wfm);}

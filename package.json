@@ -1,0 +1,23 @@
+{
+  "name": "primed3d",
+  "version": "1.0.0",
+  "description": "A local web-tool for painting 3D models for 3D printing in CMY",
+  "private": true,
+  "license": "Apache-2.0",
+  "scripts": {
+    "build": "tsc",
+    "test": "tsc --noEmit"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mtdewwolf/Primed3D-ts.git"
+  },
+  "keywords": [],
+  "bugs": {
+    "url": "https://github.com/mtdewwolf/Primed3D-ts/issues"
+  },
+  "homepage": "https://github.com/mtdewwolf/Primed3D-ts#readme",
+  "devDependencies": {
+    "typescript": "^6.0.3"
+  }
+}

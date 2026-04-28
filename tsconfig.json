@@ -1,0 +1,13 @@
+{
+  "compilerOptions": {
+    "target": "ES2020",
+    "lib": ["DOM", "ES2020"],
+    "strict": true,
+    "noEmitOnError": true,
+    "module": "ES2020",
+    "moduleDetection": "force",
+    "outDir": ".",
+    "removeComments": true
+  },
+  "files": ["primed3d-core.ts"]
+}
